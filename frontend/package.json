@@ -1,0 +1,33 @@
+{
+  "name": "finance-accounting-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@emotion/react": "^11.14.0", "@emotion/styled": "^11.14.0", "@mui/icons-material": "^6.4.8",
+    "@mui/material": "^6.4.11", "@mui/x-date-pickers": "^8.5.3", "@reduxjs/toolkit": "^2.6.1",
+    "@tanstack/react-query": "^5.101.2", "@vitejs/plugin-react": "^4.3.4", "apexcharts": "^4.5.0",
+    "axios": "^1.8.4", "bwip-js": "^4.6.0", "date-fns": "^4.1.0", "eslint": "^8.1.0",
+    "file-saver": "^2.0.5", "formik": "^2.4.6", "jspdf": "^3.0.1", "material-ui-popup-state": "^5.3.3",
+    "react": "^19.0.0", "react-apexcharts": "^1.7.0", "react-chartjs-2": "^5.3.0",
+    "react-dom": "^19.0.0", "react-perfect-scrollbar": "^1.5.8", "react-redux": "^9.2.0",
+    "react-router-dom": "^7.5.0", "react-to-print": "^3.1.1", "vite": "^6.2.2",
+    "vite-jsconfig-paths": "^2.0.1", "xlsx": "^0.18.5", "yup": "^1.6.1"
+  },
+  "scripts": {
+    "start": "vite", "build": "vite build", "build-stage": "env-cmd -f .env.qa vite build",
+    "preview": "vite preview", "lint": "eslint \"src/**/*.{js,jsx,ts,tsx}\"",
+    "lint:fix": "eslint --fix \"src/**/*.{js,jsx,ts,tsx}\"", "prettier": "prettier --write \"src/**/*.{js,jsx,ts,tsx}\""
+  },
+  "eslintConfig": { "extends": ["react-app", "react-app/jest"] },
+  "babel": { "presets": ["@babel/preset-react"] },
+  "browserslist": {
+    "production": [">0.2%", "not dead", "not op_mini all"],
+    "development": ["last 1 chrome version", "last 1 firefox version", "last 1 safari version"]
+  },
+  "devDependencies": {
+    "@babel/plugin-proposal-private-property-in-object": "^7.21.11", "env-cmd": "^10.1.0",
+    "eslint-config-react-app": "7.0.1", "eslint-plugin-flowtype": "^8.0.3", "eslint-plugin-import": "^2.31.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2", "eslint-plugin-prettier": "^5.2.3", "eslint-plugin-react": "^7.37.4",
+    "eslint-plugin-react-hooks": "^5.2.0", "prettier": "^3.5.3", "sass": "^1.86.0"
+  }
+}

@@ -1,0 +1,40 @@
+const router = require('express').Router();
+const { Payment, Order, Purchase, sequelize } = require('../models');
+const { createPaymentJournal } = require('../services/accountingService');
+
+router.get('/', async (req, res, next) => {
+  try { res.json(await Payment.findAll({ include: [Order, Purchase], order: [['date', 'DESC']] })); } catch (e) { next(e); }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const { order_id, purchase_id, amount, method, date } = req.body;
+    if (!date || !method || Number(amount) <= 0) return res.status(400).json({ error: 'positive amount, method and date are required' });
+    const result = await sequelize.transaction(async transaction => {
+      if (order_id && purchase_id) { const e = new Error('A payment can be linked to an order or a purchase, not both'); e.statusCode = 400; throw e; }
+      if (order_id) {
+        const order = await Order.findByPk(order_id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!order || order.status === 'CANCELLED') { const e = new Error('Valid non-cancelled order is required'); e.statusCode = 400; throw e; }
+        if (order.status !== 'CONFIRMED') { const e = new Error('Order must be confirmed before recording a payment'); e.statusCode = 400; throw e; }
+        const paid = Number(await Payment.sum('amount', { where: { order_id, status: 'COMPLETED' }, transaction }) || 0);
+        if (paid + Number(amount) > Number(order.amount) + 0.005) { const e = new Error(`Payment exceeds order outstanding balance of ${(Math.max(0, Number(order.amount)-paid)).toFixed(2)}`); e.statusCode = 400; throw e; }
+      }
+      if (purchase_id) {
+        const purchase = await Purchase.findByPk(purchase_id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!purchase || purchase.status === 'CANCELLED') { const e = new Error('Valid non-cancelled purchase is required'); e.statusCode = 400; throw e; }
+        if (purchase.status !== 'CONFIRMED') { const e = new Error('Purchase must be confirmed before recording a payment'); e.statusCode = 400; throw e; }
+        const paid = Number(await Payment.sum('amount', { where: { purchase_id, status: 'COMPLETED' }, transaction }) || 0);
+        if (paid + Number(amount) > Number(purchase.amount) + 0.005) { const e = new Error(`Payment exceeds purchase outstanding balance of ${(Math.max(0, Number(purchase.amount)-paid)).toFixed(2)}`); e.statusCode = 400; throw e; }
+      }
+      const payment = await Payment.create({ order_id, purchase_id, amount, method, date, status:'COMPLETED' }, { transaction });
+      const journal = await createPaymentJournal(payment, transaction);
+      return { payment, journal };
+    });
+    res.status(201).json(result);
+  } catch (e) { next(e); }
+});
+
+router.get('/:id', async (req, res, next) => {
+  try { const item = await Payment.findByPk(req.params.id); if (!item) return res.status(404).json({ error: 'Payment not found' }); res.json(item); } catch (e) { next(e); }
+});
+module.exports = router;

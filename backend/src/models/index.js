@@ -1,0 +1,34 @@
+const sequelize = require('../config/database');
+const Account = require('./Account');
+const JournalEntry = require('./JournalEntry');
+const JournalEntryDetail = require('./JournalEntryDetail');
+const Expense = require('./Expense');
+const Payment = require('./Payment');
+const Order = require('./Order');
+const Purchase = require('./Purchase');
+const Product = require('./Product');
+const OrderLine = require('./OrderLine');
+const PurchaseLine = require('./PurchaseLine');
+const User = require('./User');
+const AuditLog = require('./AuditLog');
+
+Account.hasMany(JournalEntryDetail, { foreignKey: 'account_id' });
+JournalEntryDetail.belongsTo(Account, { foreignKey: 'account_id' });
+JournalEntry.hasMany(JournalEntryDetail, { foreignKey: 'journal_entry_id', as: 'details', onDelete: 'CASCADE' });
+JournalEntryDetail.belongsTo(JournalEntry, { foreignKey: 'journal_entry_id' });
+Account.hasMany(Expense, { foreignKey: 'account_id' });
+Expense.belongsTo(Account, { foreignKey: 'account_id' });
+Order.hasMany(Payment, { foreignKey: 'order_id' });
+Payment.belongsTo(Order, { foreignKey: 'order_id' });
+Purchase.hasMany(Payment, { foreignKey: 'purchase_id' });
+Payment.belongsTo(Purchase, { foreignKey: 'purchase_id' });
+Order.hasMany(OrderLine, { foreignKey:'order_id', as:'lines', onDelete:'CASCADE' });
+OrderLine.belongsTo(Order, { foreignKey:'order_id' });
+Purchase.hasMany(PurchaseLine, { foreignKey:'purchase_id', as:'lines', onDelete:'CASCADE' });
+PurchaseLine.belongsTo(Purchase, { foreignKey:'purchase_id' });
+Product.hasMany(OrderLine, { foreignKey:'product_id' });
+OrderLine.belongsTo(Product, { foreignKey:'product_id' });
+Product.hasMany(PurchaseLine, { foreignKey:'product_id' });
+PurchaseLine.belongsTo(Product, { foreignKey:'product_id' });
+
+module.exports = { sequelize, Account, JournalEntry, JournalEntryDetail, Expense, Payment, Order, Purchase, Product, OrderLine, PurchaseLine, User, AuditLog };

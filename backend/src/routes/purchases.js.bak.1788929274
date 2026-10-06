@@ -1,0 +1,60 @@
+const router = require('express').Router();
+const { Purchase, Payment, sequelize } = require('../models');
+const { createPurchaseJournal } = require('../services/accountingService');
+
+router.get('/', async (req, res, next) => {
+  try {
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    const items = await Purchase.findAll({ where, order: [['date', 'DESC'], ['purchase_number', 'DESC']] });
+    const enriched = await Promise.all(items.map(async item => {
+      const paid = await Payment.sum('amount', { where: { purchase_id: item.id, status: 'COMPLETED' } });
+      const amount = Number(item.amount || 0);
+      const paidAmount = Math.min(Number(paid || 0), amount);
+      return { ...item.toJSON(), paid_amount: paidAmount.toFixed(2), outstanding_amount: Math.max(0, amount-paidAmount).toFixed(2), payment_status: paidAmount <= 0 ? 'UNPAID' : paidAmount + 0.005 >= amount ? 'PAID' : 'PARTIALLY_PAID' };
+    }));
+    res.json(enriched);
+  } catch (e) { next(e); }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const { purchase_number, supplier_name, date, amount, notes, status } = req.body;
+    if (!purchase_number || !supplier_name || !date || Number(amount) <= 0) return res.status(400).json({ error: 'purchase_number, supplier_name, positive amount and date are required' });
+    res.status(201).json(await Purchase.create({ purchase_number, supplier_name, date, amount, notes, status: status || 'DRAFT' }));
+  } catch (e) { next(e); }
+});
+
+router.get('/:id', async (req, res, next) => {
+  try { const item = await Purchase.findByPk(req.params.id); if (!item) return res.status(404).json({ error: 'Purchase not found' });
+    const paid = await Payment.sum('amount', { where: { purchase_id: item.id, status: 'COMPLETED' } });
+    const amount = Number(item.amount || 0); const paidAmount = Math.min(Number(paid || 0), amount);
+    res.json({ ...item.toJSON(), paid_amount: paidAmount.toFixed(2), outstanding_amount: Math.max(0, amount-paidAmount).toFixed(2), payment_status: paidAmount <= 0 ? 'UNPAID' : paidAmount + 0.005 >= amount ? 'PAID' : 'PARTIALLY_PAID' }); } catch (e) { next(e); }
+});
+
+router.post('/:id/confirm', async (req, res, next) => {
+  try {
+    const result = await sequelize.transaction(async transaction => {
+      const item = await Purchase.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!item) { const e = new Error('Purchase not found'); e.statusCode = 404; throw e; }
+      if (item.status === 'CANCELLED') { const e = new Error('Cancelled purchases cannot be confirmed'); e.statusCode = 400; throw e; }
+      if (item.status === 'CONFIRMED') return { item, journal: null };
+      const journal = await createPurchaseJournal(item, transaction);
+      await item.update({ status: 'CONFIRMED' }, { transaction });
+      return { item, journal };
+    });
+    res.json(result);
+  } catch (e) { next(e); }
+});
+
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const item = await Purchase.findByPk(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Purchase not found' });
+    if (item.status === 'CANCELLED') return res.status(400).json({ error: 'Cancelled purchases cannot be edited' });
+    if (item.status === 'CONFIRMED' && (req.body.amount !== undefined || req.body.supplier_name !== undefined || req.body.date !== undefined)) return res.status(400).json({ error: 'Confirmed purchases cannot change supplier, date or amount' });
+    await item.update(req.body); res.json(item);
+  } catch (e) { next(e); }
+});
+
+module.exports = router;

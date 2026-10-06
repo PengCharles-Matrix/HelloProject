@@ -1,0 +1,87 @@
+const { Op } = require('sequelize');
+const { Account, JournalEntry, JournalEntryDetail } = require('../models');
+
+const CASH_METHODS = new Set(['CASH', 'BANK_TRANSFER', 'CARD', 'QR', 'OTHER']);
+
+async function findCashAccount(transaction) {
+  const account = await Account.findOne({
+    where: { type: 'ASSET', [Op.or]: [
+      { code: { [Op.like]: '10%' }, name: { [Op.like]: '%cash%' } },
+      { name: { [Op.like]: '%cash%' } },
+      { name: { [Op.like]: '%bank%' } },
+    ] }, transaction,
+    order: [['code', 'ASC']],
+  });
+  if (!account) throw new Error('No cash or bank asset account is configured');
+  return account;
+}
+
+async function createExpenseJournal(expense, transaction) {
+  const cash = await findCashAccount(transaction);
+  const reference = `EXP-${expense.id}`;
+  const entry = await JournalEntry.create({ reference, date: expense.date,
+    description: `Expense: ${expense.title}`, status: 'POSTED' }, { transaction });
+  await JournalEntryDetail.bulkCreate([
+    { journal_entry_id: entry.id, account_id: expense.account_id, description: expense.title,
+      debit: expense.amount, credit: 0 },
+    { journal_entry_id: entry.id, account_id: cash.id, description: `Payment for ${expense.title}`,
+      debit: 0, credit: expense.amount },
+  ], { transaction });
+  return entry;
+}
+
+async function findOrCreateAccount(code, name, type, transaction) {
+  let account = await Account.findOne({ where: { code }, transaction });
+  if (!account) account = await Account.create({ code, name, type, description: `System account for ${name}` }, { transaction });
+  return account;
+}
+
+async function createOrderJournal(order, transaction) {
+  const revenue = await findOrCreateAccount('4000', 'Sales Revenue', 'REVENUE', transaction);
+  const receivable = await findOrCreateAccount('1200', 'Accounts Receivable', 'ASSET', transaction);
+  const entry = await JournalEntry.create({ reference: `ORD-${order.id}`, date: order.date, description: `Sales order: ${order.order_number}`, status: 'POSTED' }, { transaction });
+  await JournalEntryDetail.bulkCreate([
+    { journal_entry_id: entry.id, account_id: receivable.id, description: `Receivable for ${order.order_number}`, debit: order.amount, credit: 0 },
+    { journal_entry_id: entry.id, account_id: revenue.id, description: `Revenue for ${order.order_number}`, debit: 0, credit: order.amount },
+  ], { transaction });
+  return entry;
+}
+
+async function createPurchaseJournal(purchase, transaction) {
+  const expense = await findOrCreateAccount('5000', 'Purchases Expense', 'EXPENSE', transaction);
+  const payable = await findOrCreateAccount('2000', 'Accounts Payable', 'LIABILITY', transaction);
+  const entry = await JournalEntry.create({ reference: `PUR-${purchase.id}`, date: purchase.date, description: `Purchase: ${purchase.purchase_number}`, status: 'POSTED' }, { transaction });
+  await JournalEntryDetail.bulkCreate([
+    { journal_entry_id: entry.id, account_id: expense.id, description: `Purchase for ${purchase.purchase_number}`, debit: purchase.amount, credit: 0 },
+    { journal_entry_id: entry.id, account_id: payable.id, description: `Payable for ${purchase.purchase_number}`, debit: 0, credit: purchase.amount },
+  ], { transaction });
+  return entry;
+}
+
+async function createPaymentJournal(payment, transaction) {
+  if (!CASH_METHODS.has(payment.method)) throw new Error('Unsupported payment method');
+  const cash = await findCashAccount(transaction);
+  const reference = `PAY-${payment.id}`;
+  const entry = await JournalEntry.create({ reference, date: payment.date,
+    description: `Payment: ${payment.method}`, status: 'POSTED' }, { transaction });
+  let counterparty; let cashDebit = true; let cashDescription = 'Payment received';
+  if (payment.order_id) {
+    counterparty = await findOrCreateAccount('1200', 'Accounts Receivable', 'ASSET', transaction);
+  } else if (payment.purchase_id) {
+    counterparty = await findOrCreateAccount('2000', 'Accounts Payable', 'LIABILITY', transaction);
+    cashDebit = false; cashDescription = 'Payment to supplier';
+  } else {
+    counterparty = await findOrCreateAccount('1999', 'Payment Clearing', 'EQUITY', transaction);
+  }
+  const lines = cashDebit ? [
+    { journal_entry_id: entry.id, account_id: cash.id, description: cashDescription, debit: payment.amount, credit: 0 },
+    { journal_entry_id: entry.id, account_id: counterparty.id, description: payment.order_id ? 'Settlement of accounts receivable' : payment.purchase_id ? 'Settlement of accounts payable' : 'Payment clearing', debit: 0, credit: payment.amount },
+  ] : [
+    { journal_entry_id: entry.id, account_id: counterparty.id, description: 'Settlement of accounts payable', debit: payment.amount, credit: 0 },
+    { journal_entry_id: entry.id, account_id: cash.id, description: cashDescription, debit: 0, credit: payment.amount },
+  ];
+  await JournalEntryDetail.bulkCreate(lines, { transaction });
+  return entry;
+}
+
+module.exports = { createExpenseJournal, createPaymentJournal, createOrderJournal, createPurchaseJournal, findCashAccount };

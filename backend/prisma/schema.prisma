@@ -1,0 +1,216 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model accounts {
+  id                    String                  @id @db.Char(36)
+  code                  String                  @unique(map: "code") @db.VarChar(30)
+  name                  String                  @db.VarChar(150)
+  type                  accounts_type
+  parent_id             String?                 @db.Char(36)
+  description           String?                 @db.Text
+  is_active             Boolean?                @default(true)
+  created_at            DateTime                @db.DateTime(0)
+  updated_at            DateTime                @db.DateTime(0)
+  expenses              expenses[]
+  journal_entry_details journal_entry_details[]
+}
+
+model expenses {
+  id              String           @id @db.Char(36)
+  account_id      String           @db.Char(36)
+  title           String           @db.VarChar(200)
+  amount          Decimal          @db.Decimal(18, 2)
+  date            DateTime         @db.Date
+  status          expenses_status? @default(DRAFT)
+  attachment_path String?          @db.VarChar(500)
+  created_at      DateTime         @db.DateTime(0)
+  updated_at      DateTime         @db.DateTime(0)
+  accounts        accounts         @relation(fields: [account_id], references: [id], onDelete: Cascade, map: "expenses_ibfk_1")
+
+  @@index([account_id], map: "account_id")
+}
+
+model journal_entries {
+  id                    String                  @id @db.Char(36)
+  reference             String                  @unique(map: "reference") @db.VarChar(50)
+  date                  DateTime                @db.Date
+  description           String?                 @db.Text
+  status                journal_entries_status? @default(DRAFT)
+  created_at            DateTime                @db.DateTime(0)
+  updated_at            DateTime                @db.DateTime(0)
+  journal_entry_details journal_entry_details[]
+}
+
+model journal_entry_details {
+  id               String          @id @db.Char(36)
+  journal_entry_id String          @db.Char(36)
+  account_id       String          @db.Char(36)
+  description      String?         @db.Text
+  debit            Decimal?        @default(0.00) @db.Decimal(18, 2)
+  credit           Decimal?        @default(0.00) @db.Decimal(18, 2)
+  created_at       DateTime        @db.DateTime(0)
+  updated_at       DateTime        @db.DateTime(0)
+  journal_entries  journal_entries @relation(fields: [journal_entry_id], references: [id], onDelete: Cascade, map: "journal_entry_details_ibfk_1")
+  accounts         accounts        @relation(fields: [account_id], references: [id], onDelete: Cascade, map: "journal_entry_details_ibfk_2")
+
+  @@index([account_id], map: "account_id")
+  @@index([journal_entry_id], map: "journal_entry_id")
+}
+
+model order_lines {
+  id            String   @id @db.Char(36)
+  order_id      String   @db.Char(36)
+  product_id    String?  @db.Char(36)
+  description   String   @db.VarChar(300)
+  quantity      Decimal  @db.Decimal(18, 4)
+  unit_price    Decimal  @db.Decimal(18, 2)
+  discount      Decimal  @default(0.00) @db.Decimal(18, 2)
+  tax_rate      Decimal  @default(0.0000) @db.Decimal(7, 4)
+  tax_amount    Decimal  @default(0.00) @db.Decimal(18, 2)
+  line_subtotal Decimal  @default(0.00) @db.Decimal(18, 2)
+  line_total    Decimal  @default(0.00) @db.Decimal(18, 2)
+  created_at    DateTime @db.DateTime(0)
+  updated_at    DateTime @db.DateTime(0)
+
+  @@index([order_id], map: "order_id")
+  @@index([product_id], map: "product_id")
+}
+
+model orders {
+  id            String         @id @db.Char(36)
+  order_number  String         @unique(map: "order_number") @db.VarChar(50)
+  customer_name String         @db.VarChar(200)
+  date          DateTime       @db.Date
+  amount        Decimal        @db.Decimal(18, 2)
+  status        orders_status? @default(DRAFT)
+  notes         String?        @db.Text
+  created_at    DateTime       @db.DateTime(0)
+  updated_at    DateTime       @db.DateTime(0)
+}
+
+model payments {
+  id          String           @id @db.Char(36)
+  order_id    String?          @db.Char(36)
+  purchase_id String?          @db.Char(36)
+  amount      Decimal          @db.Decimal(18, 2)
+  method      payments_method
+  date        DateTime         @db.Date
+  status      payments_status? @default(COMPLETED)
+  created_at  DateTime         @db.DateTime(0)
+  updated_at  DateTime         @db.DateTime(0)
+}
+
+model products {
+  id             String   @id @db.Char(36)
+  sku            String   @unique(map: "sku") @db.VarChar(80)
+  name           String   @db.VarChar(200)
+  description    String?  @db.Text
+  unit           String   @default("unit") @db.VarChar(30)
+  sale_price     Decimal  @default(0.00) @db.Decimal(18, 2)
+  purchase_price Decimal  @default(0.00) @db.Decimal(18, 2)
+  tax_rate       Decimal  @default(0.0000) @db.Decimal(7, 4)
+  is_service     Boolean  @default(false)
+  is_active      Boolean  @default(true)
+  created_at     DateTime @db.DateTime(0)
+  updated_at     DateTime @db.DateTime(0)
+}
+
+model purchase_lines {
+  id            String   @id @db.Char(36)
+  purchase_id   String   @db.Char(36)
+  product_id    String?  @db.Char(36)
+  description   String   @db.VarChar(300)
+  quantity      Decimal  @db.Decimal(18, 4)
+  unit_price    Decimal  @db.Decimal(18, 2)
+  discount      Decimal  @default(0.00) @db.Decimal(18, 2)
+  tax_rate      Decimal  @default(0.0000) @db.Decimal(7, 4)
+  tax_amount    Decimal  @default(0.00) @db.Decimal(18, 2)
+  line_subtotal Decimal  @default(0.00) @db.Decimal(18, 2)
+  line_total    Decimal  @default(0.00) @db.Decimal(18, 2)
+  created_at    DateTime @db.DateTime(0)
+  updated_at    DateTime @db.DateTime(0)
+
+  @@index([product_id], map: "product_id")
+  @@index([purchase_id], map: "purchase_id")
+}
+
+model purchases {
+  id              String            @id @db.Char(36)
+  purchase_number String            @unique(map: "purchase_number") @db.VarChar(50)
+  supplier_name   String            @db.VarChar(200)
+  date            DateTime          @db.Date
+  amount          Decimal           @db.Decimal(18, 2)
+  status          purchases_status? @default(DRAFT)
+  notes           String?           @db.Text
+  created_at      DateTime          @db.DateTime(0)
+  updated_at      DateTime          @db.DateTime(0)
+}
+
+model users {
+  id            String     @id @db.Char(36)
+  username      String     @unique(map: "username") @db.VarChar(100)
+  password_hash String     @db.VarChar(255)
+  display_name  String     @db.VarChar(150)
+  role          users_role @default(VIEWER)
+  is_active     Boolean    @default(true)
+  createdAt     DateTime   @db.DateTime(0)
+  updatedAt     DateTime   @db.DateTime(0)
+}
+
+enum accounts_type {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum payments_method {
+  CASH
+  BANK_TRANSFER
+  CARD
+  QR
+  OTHER
+}
+
+enum journal_entries_status {
+  DRAFT
+  POSTED
+  REVERSED
+}
+
+enum users_role {
+  ADMIN
+  ACCOUNTANT
+  VIEWER
+}
+
+enum orders_status {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum purchases_status {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum expenses_status {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum payments_status {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
