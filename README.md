@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Finance Accounting
 
 Full-stack finance and accounting application with React/Vite, MUI, Express, Sequelize and MySQL.
@@ -49,3 +50,6 @@ npm run preview
 ```
 
 The database is configured through `backend/.env`; use `.env.example` as the template. Never commit real database passwords or JWT secrets.
+=======
+# HelloProject
+>>>>>>> 9c85c6deb02a8a2ded1650b9da47fa540500f89a
