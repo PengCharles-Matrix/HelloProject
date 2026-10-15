@@ -22,13 +22,22 @@ async function ledger(from, to, accountId) {
 }
 
 async function balances(from, to) {
-  const rows = await ledger(from, to);
+  const [rows, allAccounts] = await Promise.all([
+    ledger(from, to),
+    Account.findAll({ where: { is_active: true } }),
+  ]);
   const map = new Map();
+  for (const a of allAccounts) {
+    map.set(a.id, { id: a.id, code: a.code, name: a.name, type: a.type, debit: 0, credit: 0 });
+  }
   for (const r of rows) {
     const a = r.Account;
-    if (!map.has(a.id)) map.set(a.id, { id:a.id, code:a.code, name:a.name, type:a.type, debit:0, credit:0 });
+    if (!map.has(a.id)) {
+      map.set(a.id, { id: a.id, code: a.code, name: a.name, type: a.type, debit: 0, credit: 0 });
+    }
     const x = map.get(a.id);
-    x.debit += Number(r.debit || 0); x.credit += Number(r.credit || 0);
+    x.debit += Number(r.debit || 0);
+    x.credit += Number(r.credit || 0);
   }
   return [...map.values()].map(x => ({ ...x, balance: x.debit - x.credit }));
 }
@@ -38,18 +47,17 @@ async function accountLedger(accountId, from, to) {
   if (!account) { const e = new Error('Account not found'); e.statusCode = 404; throw e; }
   const rows = await ledger(from, to, accountId);
   let running = 0;
+  const isCreditNormal = ['REVENUE','LIABILITY','EQUITY'].includes(account.type);
   const entries = rows.map(r => {
     const debit = Number(r.debit || 0), credit = Number(r.credit || 0);
-    running += debit - credit;
+    running += isCreditNormal ? (credit - debit) : (debit - credit);
     return { id:r.id, journal_entry_id:r.journal_entry_id, date:r.JournalEntry.date,
       reference:r.JournalEntry.reference, description:r.description || r.JournalEntry.description || '',
       debit, credit, balance:running };
   });
   const totalDebit = entries.reduce((s,x)=>s+x.debit,0);
   const totalCredit = entries.reduce((s,x)=>s+x.credit,0);
-  const totalByType = ['REVENUE','LIABILITY','EQUITY'].includes(account.type)
-    ? totalCredit - totalDebit
-    : totalDebit - totalCredit;
+  const totalByType = isCreditNormal ? (totalCredit - totalDebit) : (totalDebit - totalCredit);
   return { account, from:from || null, to:to || null, entries,
     totals:{
       debit: totalDebit,
@@ -83,7 +91,8 @@ async function balanceSheet(from, to) {
   const pnl=await incomeStatement(null,to);
   const totalAssets=assets.reduce((s,x)=>s+x.amount,0);
   const totalLiabilities=liabilities.reduce((s,x)=>s+x.amount,0);
-  const totalEquity=equity.reduce((s,x)=>s+x.amount,0)+pnl.netIncome;
+  const equityAccountSum=equity.reduce((s,x)=>s+(x.debit-x.credit),0);
+  const totalEquity=totalAssets-totalLiabilities+equityAccountSum;
   return { asOf:to||null, assets, liabilities, equity, retainedEarnings:pnl.netIncome,
     totalAssets,totalLiabilities,totalEquity,balanced:Math.abs(totalAssets-(totalLiabilities+totalEquity))<0.005 };
 }

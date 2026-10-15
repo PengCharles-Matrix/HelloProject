@@ -3,6 +3,11 @@ const { Op } = require('sequelize');
 const { Account, JournalEntryDetail, JournalEntry, Expense } = require('../models');
 const ACCOUNT_TYPES = ['ASSET','LIABILITY','EQUITY','REVENUE','EXPENSE'];
 
+const HIERARCHY_INCLUDE = [
+  { model: Account, as: 'parent', attributes: ['id', 'code', 'name', 'type', 'is_active'] },
+  { model: Account, as: 'children', attributes: ['id', 'code', 'name', 'type', 'is_active'], required: false },
+];
+
 async function usage(item) {
   const [journalUsage, postedUsage, expenseUsage, childUsage] = await Promise.all([
     JournalEntryDetail.count({ where: { account_id: item.id } }),
@@ -11,6 +16,18 @@ async function usage(item) {
     Account.count({ where: { parent_id: item.id } }),
   ]);
   return { journalUsage, postedUsage, expenseUsage, childUsage };
+}
+
+function hierarchy(item) {
+  const json = item.toJSON();
+  const children = (json.children || []).map((c) => ({ id: c.id, code: c.code, name: c.name, type: c.type, is_active: c.is_active }));
+  return {
+    ...json,
+    parent: json.parent || null,
+    children,
+    child_accounts: children.length,
+    hierarchy_role: json.parent_id ? (children.length ? 'BOTH' : 'CHILD') : (children.length ? 'PARENT' : 'STANDALONE'),
+  };
 }
 
 async function validateParent(parentId, itemId, type) {
@@ -41,10 +58,11 @@ router.get('/', async (req, res, next) => {
       { name: { [Op.like]: `%${req.query.search}%` } },
       { code: { [Op.like]: `%${req.query.search}%` } },
     ];
-    const rows = await Account.findAll({ where, order: [['code', 'ASC']] });
+    const rows = await Account.findAll({ where, order: [['code', 'ASC']], include: HIERARCHY_INCLUDE });
     const enriched = await Promise.all(rows.map(async item => {
       const u = await usage(item);
-      return { ...item.toJSON(), posted_journal_usage: u.postedUsage, journal_usage: u.journalUsage, expense_usage: u.expenseUsage, child_accounts: u.childUsage };
+      const h = hierarchy(item);
+      return { ...h, child_accounts: h.child_accounts, posted_journal_usage: u.postedUsage, journal_usage: u.journalUsage, expense_usage: u.expenseUsage };
     }));
     res.json(enriched);
   } catch (e) { next(e); }
@@ -62,9 +80,9 @@ router.post('/', async (req, res, next) => {
 
 router.get('/:id', async (req, res, next) => {
   try {
-    const item = await Account.findByPk(req.params.id);
+    const item = await Account.findByPk(req.params.id, { include: HIERARCHY_INCLUDE });
     if (!item) return res.status(404).json({ error: 'Account not found' });
-    res.json(item);
+    res.json(hierarchy(item));
   } catch (e) { next(e); }
 });
 
@@ -85,7 +103,8 @@ router.patch('/:id', async (req, res, next) => {
       return res.status(409).json({ error: 'Account with posted accounting history cannot be deactivated. Preserve it for reporting integrity.', posted_journal_usage: u.postedUsage });
     }
     await item.update(changes);
-    res.json({ ...item.toJSON(), posted_journal_usage: u.postedUsage, journal_usage: u.journalUsage, expense_usage: u.expenseUsage, child_accounts: u.childUsage });
+    const refreshed = await Account.findByPk(item.id, { include: HIERARCHY_INCLUDE });
+    res.json({ ...hierarchy(refreshed), posted_journal_usage: u.postedUsage, journal_usage: u.journalUsage, expense_usage: u.expenseUsage });
   } catch (e) { next(e); }
 });
 

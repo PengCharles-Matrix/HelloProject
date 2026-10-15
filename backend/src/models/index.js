@@ -11,7 +11,10 @@ const OrderLine = require('./OrderLine');
 const PurchaseLine = require('./PurchaseLine');
 const User = require('./User');
 const AuditLog = require('./AuditLog');
+const AccountMapping = require('./AccountMapping');
 
+Account.belongsTo(Account, { as: 'parent', foreignKey: 'parent_id' });
+Account.hasMany(Account, { as: 'children', foreignKey: 'parent_id' });
 Account.hasMany(JournalEntryDetail, { foreignKey: 'account_id' });
 JournalEntryDetail.belongsTo(Account, { foreignKey: 'account_id' });
 JournalEntry.hasMany(JournalEntryDetail, { foreignKey: 'journal_entry_id', as: 'details', onDelete: 'CASCADE' });
@@ -31,4 +34,7 @@ OrderLine.belongsTo(Product, { foreignKey:'product_id' });
 Product.hasMany(PurchaseLine, { foreignKey:'product_id' });
 PurchaseLine.belongsTo(Product, { foreignKey:'product_id' });
 
-module.exports = { sequelize, Account, JournalEntry, JournalEntryDetail, Expense, Payment, Order, Purchase, Product, OrderLine, PurchaseLine, User, AuditLog };
+AccountMapping.belongsTo(Account, { foreignKey: 'account_id' });
+Account.hasMany(AccountMapping, { foreignKey: 'account_id' });
+
+module.exports = { sequelize, Account, JournalEntry, JournalEntryDetail, Expense, Payment, Order, Purchase, Product, OrderLine, PurchaseLine, User, AuditLog, AccountMapping };

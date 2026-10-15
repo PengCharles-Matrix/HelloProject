@@ -15,7 +15,7 @@ function normalizeDetails(details) {
   }));
 }
 
-async function validateDetails(details, transaction) {
+async function validateDetails(details, transaction, { allowInactive = false } = {}) {
   if (!Array.isArray(details) || details.length < 2) throw fail('A journal entry must contain at least two detail lines.');
   const normalized = normalizeDetails(details);
 
@@ -28,7 +28,7 @@ async function validateDetails(details, transaction) {
   const ids = [...new Set(normalized.map((d) => d.account_id))];
   const accounts = await Account.findAll({ where: { id: ids }, transaction });
   if (accounts.length !== ids.length) throw fail('One or more journal accounts do not exist.');
-  if (accounts.some((a) => !a.is_active)) throw fail('Journal entries cannot use inactive accounts.');
+  if (!allowInactive && accounts.some((a) => !a.is_active)) throw fail('Journal entries cannot use inactive accounts.');
 
   const debit = normalized.reduce((s, d) => s + d.debit, 0);
   const credit = normalized.reduce((s, d) => s + d.credit, 0);
@@ -38,11 +38,11 @@ async function validateDetails(details, transaction) {
   return normalized;
 }
 
-async function createJournal({ reference, date, description, details, status = 'DRAFT' }, transaction) {
+async function createJournal({ reference, date, description, details, status = 'DRAFT' }, transaction, options = {}) {
   if (!reference || !date) throw fail('Reference and date are required.');
   if (!['DRAFT', 'POSTED'].includes(status)) throw fail('Invalid journal status.');
 
-  const normalized = await validateDetails(details, transaction);
+  const normalized = await validateDetails(details, transaction, options);
   const entry = await JournalEntry.create({
     reference: String(reference).trim(),
     date,
@@ -86,4 +86,4 @@ async function postJournal(id) {
   });
 }
 
-module.exports = { createJournal, postJournal };
+module.exports = { createJournal, postJournal, validateDetails };

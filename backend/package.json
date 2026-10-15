@@ -7,21 +7,44 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "test": "node --test",
     "prisma:studio": "prisma studio --schema prisma/schema.prisma",
     "build:exe:win": "pkg src/server.js --targets node18-win-x64 --output dist/server.exe"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
-    "bcryptjs": "^3.0.2", "bwip-js": "^4.5.1", "cors": "^2.8.5", "dotenv": "^16.4.7",
-    "express": "^4.21.2", "express-validator": "^7.3.2", "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1", "mysql2": "^3.15.1", "nanoid": "^5.1.6",
-    "sequelize": "^6.37.7", "uuid": "^11.0.5"
+    "bcryptjs": "^3.0.2",
+    "bwip-js": "^4.5.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-validator": "^7.3.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "mysql2": "^3.15.1",
+    "nanoid": "^5.1.6",
+    "sequelize": "^6.37.7",
+    "uuid": "^11.0.5"
   },
   "devDependencies": {
-    "nodemon": "^3.1.9", "pkg": "^5.8.1", "prisma": "^6.19.3"
+    "nodemon": "^3.1.9",
+    "pkg": "^5.8.1",
+    "prisma": "^6.19.3",
+    "sqlite3": "^6.0.1"
   },
   "pkg": {
-    "assets": [".env", "config/**/*", "models/**/*", "routes/**/*", "node_modules/mysql2/**/*"],
-    "targets": ["node18-win-x64"]
+    "assets": [
+      ".env",
+      "config/**/*",
+      "models/**/*",
+      "routes/**/*",
+      "node_modules/mysql2/**/*"
+    ],
+    "targets": [
+      "node18-win-x64"
+    ]
+  },
+  "allowScripts": {
+    "sqlite3@6.0.1": true
   }
 }

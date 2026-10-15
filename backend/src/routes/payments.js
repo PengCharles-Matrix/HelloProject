@@ -27,8 +27,7 @@ router.post('/', async (req, res, next) => {
         const paid = Number(await Payment.sum('amount', { where: { purchase_id, status: 'COMPLETED' }, transaction }) || 0);
         if (paid + Number(amount) > Number(purchase.amount) + 0.005) { const e = new Error(`Payment exceeds purchase outstanding balance of ${(Math.max(0, Number(purchase.amount)-paid)).toFixed(2)}`); e.statusCode = 400; throw e; }
       }
-      const payment = await Payment.create({ order_id, purchase_id, amount, method, date, status:'COMPLETED' }, { transaction });
-      payment.setDataValue('direction', direction);
+      const payment = await Payment.create({ order_id, purchase_id, amount, method, date, direction: purchase_id ? 'PAYMENT' : direction, status:'COMPLETED' }, { transaction });
       const journal = await createPaymentJournal(payment, transaction);
       return { payment, journal };
     });

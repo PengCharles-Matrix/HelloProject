@@ -21,7 +21,7 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.resolve(process.env.UPLOAD_DIR || 'uploads')));
-app.get('/api/health', (req, res) => res.json({ ok: true, service: 'finance-accounting-backend' }));
+app.get('/api/health', (req, res) => res.json({ ok: true, service: 'finance-accounting-backend', auth_required: process.env.REQUIRE_AUTH === 'true' }));
 app.use('/api/auth', auth);
 
 const protectedRoutes = [
@@ -71,5 +71,8 @@ app.use((err, req, res, next) => {
 });
 
 const port = Number(process.env.PORT || 3000);
-sequelize.sync().then(() => app.listen(port, () => console.log(`Finance API listening on ${port}`)))
+const { runMigrations } = require('./migrations');
+sequelize.sync()
+  .then(() => runMigrations(sequelize))
+  .then(() => app.listen(port, () => console.log(`Finance API listening on ${port}`)))
   .catch(err => { console.error('Database startup failed:', err.message); process.exit(1); });
